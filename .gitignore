@@ -1,0 +1,10 @@
+node_modules/
+*.tgz
+*.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.tmp/
+*.local.md
+.playwright-cli/

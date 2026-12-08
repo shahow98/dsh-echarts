@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ECharts Charts",
+    "description": "Renders ECharts charts in the conversation. The model can submit an ECharts option and it appears as a native chart card."
+  }
+}

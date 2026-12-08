@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ECharts 图表",
+    "description": "在对话中渲染 ECharts 图表。模型提交 ECharts option 后，图表将以原生卡片形式展示在对话流中。"
+  }
+}

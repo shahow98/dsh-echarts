@@ -1,0 +1,8 @@
+dsh-echarts-runtime
+
+This file bundles Apache ECharts (echarts), distributed under the Apache License 2.0.
+
+ECharts: https://echarts.apache.org/
+Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+Build tooling: esbuild (MIT License). See package dependencies.

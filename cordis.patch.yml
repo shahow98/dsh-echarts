@@ -1,0 +1,8 @@
+# dsh-echarts — DSH 对话内 ECharts 图表渲染
+#
+# 单一 Host 插件行：注册 render_chart 工具 + 静态提供 ECharts runtime。
+# Client 端（dsh.client 声明）在 apply 中用 slots.inject 注册 tool.call.toolview。
+- insert:
+    - id: echarts
+      name: '@kezh/dsh-echarts'
+      config: {}

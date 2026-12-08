@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<title>dsh-echarts 卡片外观预览</title>
+<style>
+  :root { color-scheme: light; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; padding: 20px 22px 60px; background: #eef0f4; color: #1c1f23; }
+  h2 { font-size: 14px; margin: 24px 0 8px; font-weight: 600; color: #3a4048; }
+  .hint { font-size: 12px; color: #6b7280; margin: 0 0 10px; }
+  .host { max-width: 780px; }
+</style>
+</head>
+<body>
+<div class="host" id="host"></div>
+<div id="status" style="position:fixed;right:14px;bottom:12px;font-size:12px;padding:6px 10px;border-radius:8px;background:#111;color:#fff">loading…</div>
+
+<script type="module">
+// 用插件真实导出的 CSS + estimateHeight/fitOption 搭建与对话里一致的卡片外观，
+// 验证「自适应高度 + 底部拖拽条」在真实 ECharts 下的观感。
+window.__ModuleLoader__ = { load({ factory }) { window.__factory = factory; } };
+await import('/lib/client.js');
+const plugin = window.__factory((name) => {
+  if (name === 'react') {
+    return {
+      createElement: () => null,
+      useState: (v) => [typeof v === 'function' ? v() : v, () => {}],
+      useRef: () => ({ current: null }),
+      useEffect: () => {},
+      useMemo: (fn) => fn(),
+    };
+  }
+  if (name === 'react-dom') return { createPortal: (n) => n };
+  throw new Error('unexpected require: ' + name);
+});
+
+const { estimateHeight, fitOption, CSS } = plugin.__test;
+const render = (await import('/lib/echarts-runtime.js')).default;
+
+const style = document.createElement('style');
+style.textContent = CSS;
+document.head.appendChild(style);
+
+const host = document.getElementById('host');
+const status = document.getElementById('status');
+const cases = [
+  {
+    name: '横向条形图 · 18 个类目（旧版固定 320px 必然挤压）',
+    option: {
+      title: { text: '各渠道转化量' },
+      tooltip: {},
+      xAxis: { type: 'value' },
+      yAxis: { type: 'category', data: Array.from({ length: 18 }, (_, i) => `渠道 ${String(i + 1).padStart(2, '0')}`) },
+      series: [{ name: '转化量', type: 'bar', data: Array.from({ length: 18 }, (_, i) => 320 - i * 14) }],
+    },
+  },
+  {
+    name: '折线 · 24 个密集类目（自动倾斜标签）',
+    option: {
+      title: { text: '每日活跃（24 天）' },
+      tooltip: {},
+      legend: {},
+      xAxis: { type: 'category', data: Array.from({ length: 24 }, (_, i) => `11-${String(i + 1).padStart(2, '0')}`) },
+      yAxis: { type: 'value' },
+      series: [
+        { name: '新用户', type: 'line', data: Array.from({ length: 24 }, (_, i) => 100 + ((i * 37) % 90)) },
+        { name: '老用户', type: 'line', data: Array.from({ length: 24 }, (_, i) => 140 + ((i * 23) % 70)) },
+      ],
+    },
+  },
+  {
+    name: '漏斗 · 7 层',
+    option: {
+      title: { text: '用户转化漏斗' },
+      tooltip: {},
+      series: [{
+        type: 'funnel',
+        data: [
+          { name: '曝光', value: 100 }, { name: '点击', value: 82 }, { name: '注册', value: 61 },
+          { name: '激活', value: 47 }, { name: '下单', value: 33 }, { name: '支付', value: 21 },
+          { name: '复购', value: 9 },
+        ],
+      }],
+    },
+  },
+];
+
+let failures = 0;
+for (const testCase of cases) {
+  const h2 = document.createElement('h2');
+  h2.textContent = testCase.name;
+  host.appendChild(h2);
+
+  // 卡片骨架（与 ChartCard 的 DOM 结构一致）
+  const card = document.createElement('div');
+  card.className = 'dsh-echarts-card';
+  card.dataset.view = 'chart';
+
+  const bar = document.createElement('div');
+  bar.className = 'dsh-echarts-bar';
+  const title = document.createElement('span');
+  title.className = 'dsh-echarts-title';
+  title.textContent = 'ECharts 图表';
+  const actions = document.createElement('div');
+  actions.className = 'dsh-echarts-actions';
+  for (const label of ['图形', '数据', '全屏']) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dsh-echarts-btn';
+    btn.textContent = label;
+    actions.appendChild(btn);
+  }
+  bar.appendChild(title);
+  bar.appendChild(actions);
+
+  const body = document.createElement('div');
+  body.className = 'dsh-echarts-body';
+  const chartEl = document.createElement('div');
+  chartEl.className = 'dsh-echarts-chart';
+  body.appendChild(chartEl);
+
+  const resizer = document.createElement('div');
+  resizer.className = 'dsh-echarts-resizer';
+  resizer.setAttribute('role', 'separator');
+  resizer.title = '拖动调整图表高度，双击恢复自适应';
+  resizer.dataset.dragging = 'false';
+
+  card.appendChild(bar);
+  card.appendChild(body);
+  card.appendChild(resizer);
+  host.appendChild(card);
+
+  const width = 760;
+  const auto = estimateHeight(testCase.option, width);
+  body.style.height = auto + 'px';
+  const chart = render(chartEl, fitOption(testCase.option, width));
+
+  // 拖拽条真实生效：拖动改高度，双击回自适应。
+  let startY = 0;
+  let startH = 0;
+  resizer.addEventListener('pointerdown', (e) => {
+    startY = e.clientY;
+    startH = body.clientHeight;
+    resizer.dataset.dragging = 'true';
+    resizer.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  resizer.addEventListener('pointermove', (e) => {
+    if (resizer.dataset.dragging !== 'true') return;
+    const next = Math.round(Math.min(1600, Math.max(180, startH + (e.clientY - startY))));
+    body.style.height = next + 'px';
+    chart.resize();
+  });
+  const stop = () => {
+    resizer.dataset.dragging = 'false';
+  };
+  resizer.addEventListener('pointerup', stop);
+  resizer.addEventListener('pointercancel', stop);
+  resizer.addEventListener('dblclick', () => {
+    body.style.height = auto + 'px';
+    chart.resize();
+  });
+
+  window.addEventListener('resize', () => chart.resize());
+  window.__cards = (window.__cards || []).concat({ auto, body, chart });
+  if (auto < 180) failures++;
+}
+
+await new Promise((r) => setTimeout(r, 800));
+const sizes = (window.__cards || []).map((c) => c.body.clientHeight);
+status.textContent = failures ? 'FAIL' : `OK · 自适应高度 ${sizes.join(' / ')}px`;
+document.title = failures ? 'CARD_FAIL' : 'CARD_OK';
+</script>
+</body>
+</html>

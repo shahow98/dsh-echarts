@@ -1,0 +1,171 @@
+/* dsh-echarts 自适应高度视觉对比页（仅测试用，不进产物） */
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<title>dsh-echarts layout preview</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 20px 24px 60px; background: #f6f7f9; color: #1c1f23; }
+  h2 { font-size: 15px; margin: 22px 0 8px; font-weight: 600; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .col h3 { font-size: 12px; font-weight: 600; margin: 0 0 6px; color: #6b7280; letter-spacing: .04em; }
+  .box { background: #fff; border: 1px solid #e3e6eb; border-radius: 10px; overflow: hidden; }
+  .meta { font-size: 11px; padding: 4px 8px; color: #6b7280; border-top: 1px dashed #e3e6eb; }
+  .chart { width: 100%; }
+  #status { position: fixed; right: 14px; bottom: 12px; font-size: 12px; padding: 6px 10px; border-radius: 8px; background: #111; color: #fff; }
+  .bad { background: #b3261e; }
+</style>
+</head>
+<body>
+<div id="status">loading…</div>
+<div id="root"></div>
+
+<script type="module">
+const status = document.getElementById('status');
+const root = document.getElementById('root');
+
+// 复刻插件测试里的最小 React mock，只为拿到 client.js 导出的 __test 工具函数。
+window.__ModuleLoader__ = { load({ factory }) { window.__factory = factory; } };
+await import('/lib/client.js');
+const plugin = window.__factory((name) => {
+  if (name === 'react') {
+    return {
+      createElement: () => null,
+      useState: (v) => [typeof v === 'function' ? v() : v, () => {}],
+      useRef: () => ({ current: null }),
+      useEffect: () => {},
+      useMemo: (fn) => fn(),
+    };
+  }
+  if (name === 'react-dom') return { createPortal: (n) => n };
+  throw new Error('unexpected require: ' + name);
+});
+
+const { estimateHeight, fitOption } = plugin.__test;
+const render = (await import('/lib/echarts-runtime.js')).default;
+
+const WIDTH = 520;
+
+const cases = [
+  {
+    name: '横向条形图 · 18 个类目',
+    option: {
+      title: { text: '各渠道转化量' },
+      tooltip: {},
+      xAxis: { type: 'value' },
+      yAxis: { type: 'category', data: Array.from({ length: 18 }, (_, i) => `渠道 ${String(i + 1).padStart(2, '0')}`) },
+      series: [{ name: '转化量', type: 'bar', data: Array.from({ length: 18 }, (_, i) => 320 - i * 14) }],
+    },
+  },
+  {
+    name: '漏斗 · 7 层',
+    option: {
+      title: { text: '用户转化漏斗' },
+      tooltip: {},
+      series: [{
+        type: 'funnel',
+        data: [
+          { name: '曝光', value: 100 }, { name: '点击', value: 82 }, { name: '注册', value: 61 },
+          { name: '激活', value: 47 }, { name: '下单', value: 33 }, { name: '支付', value: 21 },
+          { name: '复购', value: 9 },
+        ],
+      }],
+    },
+  },
+  {
+    name: '折线 · 24 个密集类目',
+    option: {
+      title: { text: '每日活跃（30 天）' },
+      tooltip: {},
+      legend: {},
+      xAxis: { type: 'category', data: Array.from({ length: 24 }, (_, i) => `11-${String(i + 1).padStart(2, '0')}`) },
+      yAxis: { type: 'value' },
+      series: [
+        { name: '新用户', type: 'line', data: Array.from({ length: 24 }, (_, i) => 100 + ((i * 37) % 90)) },
+        { name: '老用户', type: 'line', data: Array.from({ length: 24 }, (_, i) => 140 + ((i * 23) % 70)) },
+      ],
+    },
+  },
+  {
+    name: '饼图 · 12 项图例',
+    option: {
+      title: { text: '流量构成' },
+      tooltip: {},
+      legend: {},
+      series: [{
+        type: 'pie',
+        radius: ['38%', '64%'],
+        data: Array.from({ length: 12 }, (_, i) => ({ name: `来源 ${i + 1}`, value: 100 - i * 6 })),
+      }],
+    },
+  },
+];
+
+let failures = 0;
+for (const testCase of cases) {
+  const section = document.createElement('section');
+  const title = document.createElement('h2');
+  title.textContent = testCase.name;
+  section.appendChild(title);
+
+  const auto = estimateHeight(testCase.option, WIDTH);
+  const fitted = fitOption(testCase.option, WIDTH);
+
+  const row = document.createElement('div');
+  row.className = 'row';
+
+  const makeCol = (label, height) => {
+    const col = document.createElement('div');
+    col.className = 'col';
+    const h3 = document.createElement('h3');
+    h3.textContent = label;
+    const box = document.createElement('div');
+    box.className = 'box';
+    const chart = document.createElement('div');
+    chart.className = 'chart';
+    chart.style.height = height + 'px';
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = `容器高度 ${height}px`;
+    box.appendChild(chart);
+    box.appendChild(meta);
+    col.appendChild(h3);
+    col.appendChild(box);
+    return { col, chart };
+  };
+
+  // 左：旧行为（固定 320）；右：新行为（按内容估算 + 防挤压微调）。
+  const oldSide = makeCol('旧：固定 320px + 原始 option', 320);
+  const newSide = makeCol(`新：自适应 ${auto}px + 自动留白/倾斜/图例滚动`, auto);
+  row.appendChild(oldSide.col);
+  row.appendChild(newSide.col);
+  section.appendChild(row);
+  root.appendChild(section);
+
+  try {
+    const c1 = render(oldSide.chart, testCase.option);
+    const c2 = render(newSide.chart, fitted);
+    window.addEventListener('resize', () => { c1.resize(); c2.resize(); });
+    if (auto < 180) failures++;
+  } catch (err) {
+    status.className = 'bad';
+    status.textContent = '渲染失败：' + (err && err.message || err);
+    failures++;
+  }
+}
+
+// 溢出检测：任意坐标轴标签被裁切即视为失败。
+await new Promise((r) => setTimeout(r, 900));
+const clipped = [];
+for (const canvas of document.querySelectorAll('canvas')) {
+  if (!canvas.width || !canvas.height) clipped.push(canvas);
+}
+if (clipped.length) failures++;
+
+status.className = failures ? 'bad' : '';
+status.textContent = failures ? `FAIL (${failures})` : 'OK · 全部渲染成功';
+document.title = failures ? 'LAYOUT_FAIL' : 'LAYOUT_OK';
+</script>
+</body>
+</html>

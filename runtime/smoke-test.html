@@ -1,0 +1,54 @@
+/* dsh-echarts runtime 独立验证页（仅测试用，不进产物） */
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<title>dsh-echarts runtime smoke test</title>
+<style>
+  body { font-family: system-ui; margin: 24px; }
+  #chart { width: 480px; height: 320px; border: 1px solid #ccc; }
+  #status { margin-top: 8px; font-size: 14px; }
+  .ok { color: #1a7f37; }
+  .err { color: #cf222e; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h3>dsh-echarts runtime smoke test</h3>
+<div id="chart"></div>
+<div id="status">loading…</div>
+<script type="module">
+  const status = document.getElementById('status');
+  try {
+    const mod = await import('/lib/echarts-runtime.js');
+    const render = mod.default;
+    status.textContent = 'module loaded, render type: ' + typeof render;
+    const chart = render(document.getElementById('chart'), {
+      title: { text: 'Smoke Test' },
+      tooltip: {},
+      xAxis: { type: 'category', data: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'] },
+      yAxis: { type: 'value' },
+      series: [
+        { type: 'bar', data: [120, 200, 150, 80, 170] },
+        { type: 'line', data: [90, 160, 130, 100, 190] },
+      ],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    const canvas = document.querySelector('#chart canvas');
+    if (canvas) {
+      status.className = 'ok';
+      status.textContent = 'SUCCESS: chart rendered (canvas ' + canvas.width + 'x' + canvas.height + ')';
+      document.title = 'ECHARTS_OK';
+    } else {
+      status.className = 'err';
+      status.textContent = 'FAIL: no canvas element found';
+      document.title = 'ECHARTS_FAIL';
+    }
+    chart.dispose();
+  } catch (err) {
+    status.className = 'err';
+    status.textContent = 'FAIL: ' + (err && err.stack || err);
+    document.title = 'ECHARTS_FAIL';
+  }
+</script>
+</body>
+</html>
