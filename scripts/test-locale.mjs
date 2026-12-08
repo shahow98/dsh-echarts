@@ -66,6 +66,16 @@ assert.ok(plugin.inject.includes('locale'), 'inject 未声明 locale 服务');
 const registered = new Map();
 const listeners = new Set();
 const effectDisposers = [];
+let activeLocale = 'zh';
+// Captured from bind() so the switch test exercises the plugin's own translate
+// path rather than re-reading the dictionaries.
+let boundTranslate = null;
+
+function interpolate(template, params) {
+  return String(template).replace(/\{(\w+)\}/g, (whole, name) =>
+    params && Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : whole,
+  );
+}
 
 plugin.apply({
   effect(fn) {
@@ -83,12 +93,13 @@ plugin.apply({
       return () => registered.delete(ns);
     },
     bind(ns) {
-      return (key, params) => {
-        const text = registered.get(ns)?.zh?.[key] ?? key;
-        return String(text).replace(/\{(\w+)\}/g, (whole, name) =>
-          params && Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : whole,
-        );
+      const bound = (key, params) => {
+        const dicts = registered.get(ns);
+        const text = dicts?.[activeLocale]?.[key] ?? dicts?.en?.[key] ?? key;
+        return interpolate(text, params);
       };
+      boundTranslate = bound;
+      return bound;
     },
     subscribe(fn) {
       listeners.add(fn);
@@ -142,6 +153,22 @@ for (const locale of locales) {
 // 中英文案应确实不同（防止误把 en 复制到 zh）。
 assert.notEqual(dicts.zh.chartView, dicts.en.chartView, 'zh 与 en 的 chartView 相同，疑似未翻译');
 assert.notEqual(dicts.zh.fullscreen, dicts.en.fullscreen, 'zh 与 en 的 fullscreen 相同，疑似未翻译');
+
+// 换语言后 bind 结果必须即时变化（绑定按调用时语言求值，不是注册时的快照）。
+assert.ok(boundTranslate, '插件未从 locale 服务取得 bind 结果');
+activeLocale = 'zh';
+const tZh = boundTranslate('chartView');
+activeLocale = 'en';
+const tEn = boundTranslate('chartView');
+assert.equal(tZh, dicts.zh.chartView, 'zh 下 bind 未返回中文文案');
+assert.equal(tEn, dicts.en.chartView, 'en 下 bind 未返回英文文案');
+assert.notEqual(tZh, tEn, '切换语言后 bind 结果未变化');
+
+// 带占位符的键在两种语言下都应完成插值。
+activeLocale = 'en';
+const tParam = boundTranslate('renderFailed', { detail: 'boom' });
+assert.ok(tParam.includes('boom'), 'en 下占位符未插值');
+assert.ok(!tParam.includes('{detail}'), 'en 下占位符未替换');
 
 // 清理后不应残留订阅（apply 阶段只是接上 subscribe 句柄，没有自订阅）。
 assert.equal(listeners.size, 0, 'apply 阶段不应残留订阅者');

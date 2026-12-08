@@ -1,6 +1,6 @@
 {
   "name": "@kezh/dsh-echarts",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "type": "module",
   "description": "DSH 对话内 ECharts 图表渲染插件：LLM 通过 render_chart 工具提交 ECharts option，Client 在对话流中以原生图表卡片渲染，高度按内容自适应且可拖动调整，支持图形 / 数据 / 全屏三种视图。",
   "keywords": [

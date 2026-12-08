@@ -115,6 +115,9 @@ assert.deepEqual(plugin.inject, ['slots', 'locale']);
 // assertions below use as anchors), and subscribe() hands back an unsubscribe.
 const localeRegistrations = new Map();
 const localeListeners = new Set();
+// Which language the bound translate resolves against. The anchors below use
+// Chinese; the final switch check flips this to prove no copy is baked in.
+let activeLocale = 'zh';
 
 function interpolate(template, params) {
   return String(template).replace(/\{(\w+)\}/g, (whole, name) =>
@@ -135,7 +138,7 @@ const localeMock = {
   bind(ns) {
     return (key, params) => {
       const dicts = localeRegistrations.get(ns);
-      const text = dicts?.zh?.[key] ?? key;
+      const text = dicts?.[activeLocale]?.[key] ?? dicts?.en?.[key] ?? key;
       return interpolate(text, params);
     };
   },
@@ -331,5 +334,15 @@ assert.equal(collect(tree, (n) => n.type === '__portal').length, 0, '关闭后 p
 tree = renderBlock({ phase: 'preparing', args: { value: () => undefined } });
 assert.equal(collect(tree, (n) => n.type === 'button').length, 0, 'preparing 阶段不应有按钮');
 assert.ok(textOf(tree).includes('图表渲染中'), 'preparing 阶段缺少加载提示');
+
+// 8) 语言切换：把当前语言切到 en 后重新渲染，按钮文案必须整体变英文。
+// 这一步保证没有任何中文被硬编码在组件里——若某处漏用 translate，这里会
+// 仍然出现中文而失败。两次渲染都不重新注册字典，验证的是 bind 的即时性。
+activeLocale = 'en';
+tree = renderBlock(autoBlock);
+const enButtons = collect(tree, (n) => n.type === 'button').map((b) => textOf(b));
+assert.deepEqual(enButtons, ['Chart', 'Data', 'Fullscreen'], `切到英文后按钮文案不正确：${enButtons.join('/')}`);
+assert.ok(!enButtons.some((t) => /[\u4e00-\u9fa5]/.test(t)), '切到英文后仍残留中文文案');
+activeLocale = 'zh';
 
 console.log('✓ dsh-echarts 卡片按钮冒烟测试通过');
