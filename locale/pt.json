@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Gráficos ECharts",
+    "description": "Renderiza gráficos ECharts na conversa. O modelo envia uma opção ECharts e ela aparece como um cartão de gráfico nativo."
+  }
+}

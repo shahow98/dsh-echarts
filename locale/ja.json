@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ECharts グラフ",
+    "description": "会話内で ECharts グラフを描画します。モデルが ECharts option を送信すると、ネイティブなグラフカードとして会話に表示されます。"
+  }
+}

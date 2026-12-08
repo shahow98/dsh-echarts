@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ECharts-Diagramme",
+    "description": "Rendert ECharts-Diagramme in der Unterhaltung. Das Modell sendet eine ECharts-Option, die als native Diagrammkarte erscheint."
+  }
+}

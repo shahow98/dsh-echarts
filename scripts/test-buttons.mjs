@@ -106,10 +106,52 @@ await import(entry);
 assert.ok(registration, 'client.js 未调用 __ModuleLoader__.load');
 
 const plugin = registration.factory(requireMock);
-assert.deepEqual(plugin.inject, ['slots']);
+assert.deepEqual(plugin.inject, ['slots', 'locale']);
+
+// ── ctx.locale mock ─────────────────────────────────────────────────────────
+// The card resolves every visible string through the Client locale service.
+// This mock mirrors the real contract closely enough to render: register()
+// stores dictionaries, bind() returns a translate that reads `zh` (the copy the
+// assertions below use as anchors), and subscribe() hands back an unsubscribe.
+const localeRegistrations = new Map();
+const localeListeners = new Set();
+
+function interpolate(template, params) {
+  return String(template).replace(/\{(\w+)\}/g, (whole, name) =>
+    params && Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : whole,
+  );
+}
+
+const localeMock = {
+  register(ns, dicts) {
+    assert.ok(dicts.zh, `locale namespace ${ns} 缺少 zh 字典`);
+    assert.ok(dicts.en, `locale namespace ${ns} 缺少 en 字典`);
+    // The real service rejects a duplicate (ns, locale) pair; catching it here
+    // keeps a double registration from silently masking a bug.
+    assert.ok(!localeRegistrations.has(ns), `locale namespace ${ns} 重复注册`);
+    localeRegistrations.set(ns, dicts);
+    return () => localeRegistrations.delete(ns);
+  },
+  bind(ns) {
+    return (key, params) => {
+      const dicts = localeRegistrations.get(ns);
+      const text = dicts?.zh?.[key] ?? key;
+      return interpolate(text, params);
+    };
+  },
+  subscribe(fn) {
+    localeListeners.add(fn);
+    return () => localeListeners.delete(fn);
+  },
+};
 
 let captured = null;
 plugin.apply({
+  effect(fn) {
+    const dispose = fn();
+    return typeof dispose === 'function' ? dispose : () => {};
+  },
+  locale: localeMock,
   slots: {
     inject(_name, run) {
       run();
@@ -122,6 +164,7 @@ plugin.apply({
 });
 assert.ok(captured, 'tool.call.toolview 未注册');
 assert.equal(captured.def.key, 'render_chart');
+assert.ok(localeRegistrations.size > 0, '未向 locale 服务注册文案字典');
 
 // ── 渲染与断言 ──────────────────────────────────────────────────────────────
 function renderBlock(block) {
